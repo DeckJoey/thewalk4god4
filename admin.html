@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin Dashboard — The Walk</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --ink:#F1F3F6; --paper:#06070a; --card:#111319; --border:rgba(241,243,246,0.09);
+    --muted:#9AA0AB; --on-ink:#06070a; --gold:#D8B26A; --blue:#7FB1E0;
+    --up:#7CC59E; --down:#e0665a; --purple:#B98CE0;
+  }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+    background:var(--paper); color:var(--ink); min-height:100vh;
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 28px; border-bottom:1px solid var(--border); flex-wrap:wrap; gap:14px;
+  }
+  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand-mark{
+    width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg,var(--gold),#B98A4A);
+    display:flex; align-items:center; justify-content:center; font-weight:800; font-size:15px; color:#1a1200; flex-shrink:0;
+  }
+  .brand-text h1{ font-size:16px; margin:0; font-weight:700; }
+  .brand-text .who{ font-size:12.5px; color:var(--muted); margin-top:1px; }
+
+  .topbar-actions{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+  .pill-nav{ display:flex; background:var(--card); border:1px solid var(--border); border-radius:999px; padding:3px; }
+  .pill-nav a{
+    text-decoration:none; color:var(--muted); font-size:13.5px; font-weight:600; padding:8px 16px;
+    border-radius:999px; transition:background .15s ease, color .15s ease;
+  }
+  .pill-nav a.active{ background:var(--gold); color:#1a1200; }
+  .pill-nav a:not(.active):hover{ color:var(--ink); }
+
+  select.pill, .icon-btn, .btn{
+    background:var(--card); color:var(--ink); border:1px solid var(--border); border-radius:999px;
+    padding:9px 16px; font-size:13.5px; font-family:inherit; cursor:pointer; font-weight:600;
+  }
+  .icon-btn{ width:36px; height:36px; padding:0; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:15px; }
+  .btn:hover, .icon-btn:hover, select.pill:hover{ border-color:rgba(241,243,246,0.25); }
+  a.btn{ text-decoration:none; display:inline-block; }
+
+  .wrap{ max-width:1240px; margin:0 auto; padding:28px; }
+
+  /* ---------- stat cards (top row, Stripe-style big numbers) ---------- */
+  .stat-row{ display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-bottom:24px; }
+  .stat-card{ background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px 22px; }
+  .stat-card .label{ font-size:13px; color:var(--muted); margin-bottom:10px; font-weight:500; }
+  .stat-card .value{ font-size:28px; font-weight:800; letter-spacing:-0.01em; }
+  .stat-card .delta{ font-size:12.5px; margin-top:8px; font-weight:600; }
+  .delta.up{ color:var(--up); }
+  .delta.down{ color:var(--down); }
+  .delta.flat{ color:var(--muted); font-weight:500; }
+
+  /* ---------- chart panels ---------- */
+  .grid{ display:grid; grid-template-columns:1.4fr 1fr; gap:18px; margin-bottom:18px; }
+  @media (max-width:900px){ .grid{ grid-template-columns:1fr; } }
+  .panel{ background:var(--card); border:1px solid var(--border); border-left:3px solid var(--accent2); border-radius:16px; padding:22px; margin-bottom:18px; }
+  .panel-head{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:6px; flex-wrap:wrap; gap:10px; }
+  .panel h2{ font-size:14.5px; margin:0; font-weight:600; color:var(--ink); }
+  .panel .sub{ font-size:12px; color:var(--muted); margin-top:2px; }
+  .panel canvas{ max-height:270px; margin-top:14px; }
+
+  table{ width:100%; border-collapse:collapse; font-size:14px; }
+  th{ text-align:left; color:var(--muted); font-weight:600; font-size:12px; padding:8px 10px; border-bottom:1px solid var(--border); }
+  td{ padding:10px; border-bottom:1px solid var(--border); }
+  tr:last-child td{ border-bottom:none; }
+
+  .alert-row td{ color:var(--down); }
+
+  .empty{ color:var(--muted); font-size:13.5px; padding:32px 0; text-align:center; }
+  .locked{ color:var(--muted); font-size:13.5px; padding:32px 0; text-align:center; }
+  .loading{ color:var(--muted); font-size:13.5px; padding:32px 0; text-align:center; display:flex; align-items:center; justify-content:center; gap:10px; }
+  .spinner{ width:14px; height:14px; border-radius:50%; border:2px solid rgba(255,255,255,0.15); border-top-color:var(--gold); animation:spin .7s linear infinite; display:inline-block; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">TW</div>
+      <div class="brand-text">
+        <h1>Admin Dashboard</h1>
+        <div class="who" id="whoLabel"></div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="pill-nav">
+        <a href="admin.html" class="active">Dashboard</a>
+        <a href="admin-giving.html" id="givingLink" style="display:none;">Giving</a>
+        <a href="admin-accounts.html" id="accountsLink" style="display:none;">Accounts</a>
+      </div>
+      <select class="pill" id="rangeSelect">
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+      </select>
+      <button type="button" class="icon-btn" id="logoutBtn" title="Log out">⏻</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="stat-row" id="statRow">
+      <div class="loading" style="grid-column:1/-1;"><span class="spinner"></span>Loading…</div>
+    </div>
+
+    <div class="panel" id="alertsPanel" style="display:none;">
+      <div class="panel-head"><h2>⚠️ Recent failed payments</h2></div>
+      <div id="alertsWrap"></div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="panel-head"><div><h2>Giving over time</h2><div class="sub">Total given per day, current range</div></div></div>
+        <div id="givingOverTimeWrap"><canvas id="givingOverTimeChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Giving by category</h2><div class="sub">Share of total by fund</div></div></div>
+        <div id="givingByFundWrap"><canvas id="givingByFundChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="panel-head"><div><h2>One-time vs. recurring</h2></div></div>
+        <div id="givingTypeWrap"><canvas id="givingTypeChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Recurring giver retention</h2><div class="sub">New vs. canceled subscriptions</div></div></div>
+        <div id="retentionWrap"><canvas id="retentionChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="panel-head"><div><h2>Social clicks by platform</h2></div></div>
+        <div id="socialWrap"><canvas id="socialChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><h2>Traffic sources</h2></div></div>
+        <div id="trafficWrap"><canvas id="trafficChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><h2>Page views over time</h2></div></div>
+      <div id="pageviewsWrap"><canvas id="pageviewsChart"></canvas></div>
+    </div>
+
+    <div class="panel" style="margin-bottom:20px;">
+      <div class="panel-head"><div><h2>Give funnel</h2><div class="sub">Started → verified → completed</div></div></div>
+      <div id="funnelWrap"><canvas id="funnelChart"></canvas></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Recent gifts</h2>
+        <button type="button" class="btn" id="exportBtn">Export CSV</button>
+      </div>
+      <div id="giftsTableWrap"></div>
+    </div>
+  </div>
+
+<script>
+(function(){
+  var token = sessionStorage.getItem('adminToken') || localStorage.getItem('adminToken');
+  if(!token){ window.location.href = 'admin-login.html'; return; }
+  var user = JSON.parse(sessionStorage.getItem('adminUser') || localStorage.getItem('adminUser') || '{}');
+
+  document.getElementById('whoLabel').textContent = 'Signed in as ' + (user.displayName || user.identifier || '');
+  if(user.permissions && user.permissions.manageAccounts){
+    document.getElementById('accountsLink').style.display = '';
+  }
+  if(user.permissions && user.permissions.viewGiving){
+    document.getElementById('givingLink').style.display = '';
+  }
+
+  document.getElementById('logoutBtn').addEventListener('click', function(){
+    sessionStorage.removeItem('adminToken'); sessionStorage.removeItem('adminUser');
+    localStorage.removeItem('adminToken'); localStorage.removeItem('adminUser');
+    window.location.href = 'admin-login.html';
+  });
+
+  var FUND_LABELS = { general: 'General Fund', gear: 'Gear for the Road', events: 'Walk Events' };
+  var charts = {};
+  var lastGifts = [];
+
+  function money(n){ return '$' + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  function destroyChart(key){ if(charts[key]){ charts[key].destroy(); delete charts[key]; } }
+  function ensureCanvas(wrapId, canvasId){
+    var wrap = document.getElementById(wrapId);
+    if(!document.getElementById(canvasId)){ wrap.innerHTML = '<canvas id="' + canvasId + '"></canvas>'; }
+  }
+  function showLocked(wrapId){ document.getElementById(wrapId).innerHTML = '<div class="locked">You don\'t have permission to view this.</div>'; }
+  function showEmpty(wrapId, msg){ document.getElementById(wrapId).innerHTML = '<div class="empty">' + msg + '</div>'; }
+  function showLoading(wrapId){ document.getElementById(wrapId).innerHTML = '<div class="loading"><span class="spinner"></span>Loading…</div>'; }
+
+  var CHART_WRAP_IDS = ['givingOverTimeWrap','givingByFundWrap','givingTypeWrap','retentionWrap','socialWrap','trafficWrap','pageviewsWrap','funnelWrap'];
+
+  // ---- period-over-period comparison ----
+  // We fetch double the selected range in one call, then split it locally
+  // into "this period" vs "the period right before it" — same idea as a
+  // typical billing dashboard's "vs previous period" line, no extra request.
+  function splitByPeriod(records, days){
+    var cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    var cutoffStr = cutoff.toISOString().slice(0, 10);
+    var current = [], previous = [];
+    records.forEach(function(r){
+      if(r.day >= cutoffStr) current.push(r); else previous.push(r);
+    });
+    return { current: current, previous: previous };
+  }
+
+  function deltaHtml(curr, prev, formatter){
+    if(prev === 0 && curr === 0) return '<span class="delta flat">No change</span>';
+    if(prev === 0) return '<span class="delta up">▲ new this period</span>';
+    var pct = ((curr - prev) / prev) * 100;
+    var cls = pct > 0.5 ? 'up' : (pct < -0.5 ? 'down' : 'flat');
+    var arrow = pct > 0.5 ? '▲' : (pct < -0.5 ? '▼' : '—');
+    return '<span class="delta ' + cls + '">' + arrow + ' ' + Math.abs(pct).toFixed(0) + '% vs previous period</span>';
+  }
+
+  function load(){
+    CHART_WRAP_IDS.forEach(showLoading);
+    document.getElementById('giftsTableWrap').innerHTML = '<div class="loading"><span class="spinner"></span>Loading…</div>';
+
+    var days = parseInt(document.getElementById('rangeSelect').value, 10);
+    // fetch 2x the range so we can compute "vs previous period" client-side
+    fetch('/.netlify/functions/admin-data?days=' + (days * 2), { headers: { 'Authorization': 'Bearer ' + token } })
+      .then(function(res){
+        if(res.status === 401){
+          sessionStorage.removeItem('adminToken'); localStorage.removeItem('adminToken');
+          window.location.href = 'admin-login.html';
+          throw new Error('logged out');
+        }
+        return res.json();
+      })
+      .then(function(data){
+        if(!data.ok) return;
+        if(typeof Chart === 'undefined'){
+          CHART_WRAP_IDS.forEach(function(id){
+            document.getElementById(id).innerHTML = '<div class="empty">Chart library failed to load. Try refreshing the page.</div>';
+          });
+        }
+        var renders = [renderStats, renderAlerts, renderGiving, renderRetention, renderSocial, renderTraffic, renderPageviews, renderFunnel];
+        renders.forEach(function(fn){
+          try { fn(data, days); } catch(err){ console.error('Render failed:', fn.name, err); }
+        });
+      }).catch(function(err){ console.error(err); });
+  }
+
+  function renderStats(data, days){
+    var cards = [];
+    if(data.gifts){
+      var split = splitByPeriod(data.gifts, days);
+      var currTotal = split.current.reduce(function(s,g){ return s + g.amountIntended; }, 0);
+      var prevTotal = split.previous.reduce(function(s,g){ return s + g.amountIntended; }, 0);
+      var currCount = split.current.length, prevCount = split.previous.length;
+      var avg = currCount ? currTotal / currCount : 0;
+      var recurring = split.current.filter(function(g){ return g.giftType === 'recurring'; }).length;
+
+      cards.push({ label:'Total given', value: money(currTotal), delta: deltaHtml(currTotal, prevTotal) });
+      cards.push({ label:'Gifts', value: String(currCount), delta: deltaHtml(currCount, prevCount) });
+      cards.push({ label:'Average gift', value: money(avg), delta: '' });
+      cards.push({ label:'Recurring charges', value: String(recurring), delta: '' });
+    }
+    if(data.events){
+      var socialSplit = splitByPeriod(data.events.filter(function(e){ return e.type === 'social_click'; }), days);
+      cards.push({ label:'Social clicks', value: String(socialSplit.current.length), delta: deltaHtml(socialSplit.current.length, socialSplit.previous.length) });
+    }
+    if(data.pageViews){
+      var pvSplit = splitByPeriod(data.pageViews, days);
+      cards.push({ label:'Page views', value: String(pvSplit.current.length), delta: deltaHtml(pvSplit.current.length, pvSplit.previous.length) });
+    }
+    document.getElementById('statRow').innerHTML = cards.map(function(c){
+      return '<div class="stat-card"><div class="label">' + c.label + '</div><div class="value">' + c.value + '</div>' +
+        (c.delta ? '<div>' + c.delta + '</div>' : '') + '</div>';
+    }).join('');
+  }
+
+  function renderAlerts(data){
+    var panel = document.getElementById('alertsPanel');
+    if(!data.alerts || !data.alerts.length){ panel.style.display = 'none'; return; }
+    panel.style.display = '';
+    var rows = data.alerts.slice().sort(function(a,b){ return b.ts - a.ts; }).slice(0, 20);
+    var html = '<table><thead><tr><th>Date</th><th>Email</th><th>Category</th><th>Amount</th></tr></thead><tbody>';
+    rows.forEach(function(a){
+      html += '<tr class="alert-row"><td>' + new Date(a.ts).toLocaleDateString() + '</td><td>' + (a.email || '—') +
+        '</td><td>' + (FUND_LABELS[a.fund] || a.fund) + '</td><td>' + money(a.amount) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    document.getElementById('alertsWrap').innerHTML = html;
+  }
+
+  function renderGiving(data, days){
+    if(!data.gifts){
+      showLocked('givingOverTimeWrap'); showLocked('givingByFundWrap'); showLocked('givingTypeWrap');
+      document.getElementById('giftsTableWrap').innerHTML = '<div class="locked">You don\'t have permission to view this.</div>';
+      return;
+    }
+    var gifts = splitByPeriod(data.gifts, days).current;
+    lastGifts = gifts;
+    if(!gifts.length){
+      showEmpty('givingOverTimeWrap', 'No gifts yet in this period.');
+      showEmpty('givingByFundWrap', 'No gifts yet in this period.');
+      showEmpty('givingTypeWrap', 'No gifts yet in this period.');
+      document.getElementById('giftsTableWrap').innerHTML = '<div class="empty">No gifts yet in this period.</div>';
+      return;
+    }
+
+    ensureCanvas('givingOverTimeWrap', 'givingOverTimeChart');
+    var byDay = {};
+    gifts.forEach(function(g){ byDay[g.day] = (byDay[g.day] || 0) + g.amountIntended; });
+    var days2 = Object.keys(byDay).sort();
+    destroyChart('overTime');
+    charts.overTime = new Chart(document.getElementById('givingOverTimeChart'), {
+      type: 'line',
+      data: { labels: days2, datasets: [{ label:'Given', data: days2.map(function(d){ return byDay[d]; }), borderColor:'#D8B26A', backgroundColor:'rgba(216,178,106,0.15)', fill:true, tension:0.35, pointRadius:2 }] },
+      options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{ ticks:{ callback:function(v){ return '$'+v; } }, grid:{color:'rgba(255,255,255,0.06)'} }, x:{ grid:{display:false} } } }
+    });
+
+    ensureCanvas('givingByFundWrap', 'givingByFundChart');
+    var byFund = {};
+    gifts.forEach(function(g){ var f = g.fund || 'general'; byFund[f] = (byFund[f] || 0) + g.amountIntended; });
+    destroyChart('byFund');
+    charts.byFund = new Chart(document.getElementById('givingByFundChart'), {
+      type: 'doughnut',
+      data: { labels: Object.keys(byFund).map(function(f){ return FUND_LABELS[f] || f; }), datasets: [{ data: Object.values(byFund), backgroundColor:['#D8B26A','#7FB1E0','#B98CE0','#7CC59E'] }] },
+      options: { responsive:true, plugins:{legend:{position:'bottom', labels:{color:'#9AA0AB'}}} }
+    });
+
+    ensureCanvas('givingTypeWrap', 'givingTypeChart');
+    var oneTime = gifts.filter(function(g){ return g.giftType !== 'recurring'; }).length;
+    var recurring = gifts.filter(function(g){ return g.giftType === 'recurring'; }).length;
+    destroyChart('byType');
+    charts.byType = new Chart(document.getElementById('givingTypeChart'), {
+      type: 'doughnut',
+      data: { labels: ['One-time','Recurring'], datasets: [{ data:[oneTime, recurring], backgroundColor:['#7FB1E0','#D8B26A'] }] },
+      options: { responsive:true, plugins:{legend:{position:'bottom', labels:{color:'#9AA0AB'}}} }
+    });
+
+    var rows = gifts.slice().sort(function(a,b){ return b.ts - a.ts; }).slice(0, 50);
+    var html = '<table><thead><tr><th>Date</th><th>Email</th><th>Category</th><th>Type</th><th>Amount</th></tr></thead><tbody>';
+    rows.forEach(function(g){
+      var d = new Date(g.ts).toLocaleDateString();
+      html += '<tr><td>' + d + '</td><td>' + (g.email || '—') + '</td><td>' + (FUND_LABELS[g.fund] || g.fund) +
+        '</td><td>' + (g.giftType === 'recurring' ? (g.renewal ? 'Recurring (renewal)' : 'Recurring (first)') : 'One-time') +
+        '</td><td>' + money(g.amountIntended) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+    document.getElementById('giftsTableWrap').innerHTML = html;
+  }
+
+  function renderRetention(data, days){
+    if(!data.subscriptions){ showLocked('retentionWrap'); return; }
+    var subs = splitByPeriod(data.subscriptions, days).current;
+    if(!subs.length){ showEmpty('retentionWrap', 'No recurring activity yet in this period.'); return; }
+    ensureCanvas('retentionWrap', 'retentionChart');
+    var byDay = {};
+    subs.forEach(function(s){
+      byDay[s.day] = byDay[s.day] || { created:0, canceled:0 };
+      if(s.event === 'created') byDay[s.day].created++;
+      else if(s.event === 'canceled') byDay[s.day].canceled++;
+    });
+    var days2 = Object.keys(byDay).sort();
+    destroyChart('retention');
+    charts.retention = new Chart(document.getElementById('retentionChart'), {
+      type: 'bar',
+      data: {
+        labels: days2,
+        datasets: [
+          { label:'New recurring', data: days2.map(function(d){ return byDay[d].created; }), backgroundColor:'#7CC59E' },
+          { label:'Canceled', data: days2.map(function(d){ return -byDay[d].canceled; }), backgroundColor:'#e0665a' },
+        ]
+      },
+      options: { responsive:true, plugins:{legend:{position:'bottom', labels:{color:'#9AA0AB'}}}, scales:{ y:{ ticks:{ precision:0 }, grid:{color:'rgba(255,255,255,0.06)'} }, x:{ grid:{display:false} } } }
+    });
+  }
+
+  function renderSocial(data, days){
+    if(!data.events){ showLocked('socialWrap'); return; }
+    var clicks = splitByPeriod(data.events.filter(function(e){ return e.type === 'social_click'; }), days).current;
+    if(!clicks.length){ showEmpty('socialWrap', 'No social clicks yet in this period.'); return; }
+    ensureCanvas('socialWrap', 'socialChart');
+    var byPlatform = {};
+    clicks.forEach(function(e){ byPlatform[e.platform] = (byPlatform[e.platform] || 0) + 1; });
+    destroyChart('social');
+    charts.social = new Chart(document.getElementById('socialChart'), {
+      type: 'bar',
+      data: { labels: Object.keys(byPlatform), datasets: [{ label:'Clicks', data: Object.values(byPlatform), backgroundColor:'#7FB1E0', borderRadius:6 }] },
+      options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{ beginAtZero:true, ticks:{ precision:0 }, grid:{color:'rgba(255,255,255,0.06)'} }, x:{ grid:{display:false} } } }
+    });
+  }
+
+  function renderTraffic(data, days){
+    if(!data.pageViews){ showLocked('trafficWrap'); return; }
+    var views = splitByPeriod(data.pageViews, days).current;
+    if(!views.length){ showEmpty('trafficWrap', 'No visits yet in this period.'); return; }
+    ensureCanvas('trafficWrap', 'trafficChart');
+    var bySource = {};
+    views.forEach(function(v){ var s = v.source || 'direct'; bySource[s] = (bySource[s] || 0) + 1; });
+    destroyChart('traffic');
+    charts.traffic = new Chart(document.getElementById('trafficChart'), {
+      type: 'doughnut',
+      data: { labels: Object.keys(bySource), datasets: [{ data: Object.values(bySource), backgroundColor:['#D8B26A','#7FB1E0','#B98CE0','#7CC59E','#e0665a','#9AA0AB'] }] },
+      options: { responsive:true, plugins:{legend:{position:'bottom', labels:{color:'#9AA0AB'}}} }
+    });
+  }
+
+  function renderPageviews(data, days){
+    if(!data.pageViews){ showLocked('pageviewsWrap'); return; }
+    var views = splitByPeriod(data.pageViews, days).current;
+    if(!views.length){ showEmpty('pageviewsWrap', 'No visits yet in this period.'); return; }
+    ensureCanvas('pageviewsWrap', 'pageviewsChart');
+    var byDay = {};
+    views.forEach(function(v){ byDay[v.day] = (byDay[v.day] || 0) + 1; });
+    var days2 = Object.keys(byDay).sort();
+    destroyChart('pageviews');
+    charts.pageviews = new Chart(document.getElementById('pageviewsChart'), {
+      type: 'line',
+      data: { labels: days2, datasets: [{ label:'Page views', data: days2.map(function(d){ return byDay[d]; }), borderColor:'#7FB1E0', backgroundColor:'rgba(127,177,224,0.15)', fill:true, tension:0.35, pointRadius:2 }] },
+      options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{ beginAtZero:true, ticks:{ precision:0 }, grid:{color:'rgba(255,255,255,0.06)'} }, x:{ grid:{display:false} } } }
+    });
+  }
+
+  function renderFunnel(data, days){
+    if(!data.events && !data.gifts){ showLocked('funnelWrap'); return; }
+    var events = data.events ? splitByPeriod(data.events, days).current : [];
+    var gifts = data.gifts ? splitByPeriod(data.gifts, days).current : [];
+    var started = events.filter(function(e){ return e.type === 'give_started'; }).length;
+    var verified = events.filter(function(e){ return e.type === 'phone_verified'; }).length;
+    var completed = gifts.filter(function(g){ return !g.renewal; }).length;
+    if(!started && !verified && !completed){ showEmpty('funnelWrap', 'No funnel activity yet in this period.'); return; }
+    ensureCanvas('funnelWrap', 'funnelChart');
+    destroyChart('funnel');
+    charts.funnel = new Chart(document.getElementById('funnelChart'), {
+      type: 'bar',
+      data: { labels: ['Started giving','Verified phone','Completed gift'], datasets: [{ data:[started, verified, completed], backgroundColor:['#7FB1E0','#B98CE0','#D8B26A'], borderRadius:6 }] },
+      options: { indexAxis:'y', responsive:true, plugins:{legend:{display:false}}, scales:{ x:{ beginAtZero:true, ticks:{ precision:0 }, grid:{color:'rgba(255,255,255,0.06)'} }, y:{ grid:{display:false} } } }
+    });
+  }
+
+  document.getElementById('exportBtn').addEventListener('click', function(){
+    if(!lastGifts.length){ alert('No gifts to export in this period.'); return; }
+    var rows = [['Date','Email','Category','Type','Amount']];
+    lastGifts.slice().sort(function(a,b){ return b.ts - a.ts; }).forEach(function(g){
+      rows.push([
+        new Date(g.ts).toISOString(),
+        g.email || '',
+        FUND_LABELS[g.fund] || g.fund,
+        g.giftType === 'recurring' ? (g.renewal ? 'Recurring (renewal)' : 'Recurring (first)') : 'One-time',
+        g.amountIntended.toFixed(2)
+      ]);
+    });
+    var csv = rows.map(function(r){
+      return r.map(function(cell){
+        var s = String(cell);
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+      }).join(',');
+    }).join('\n');
+    var blob = new Blob([csv], { type: 'text/csv' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'giving-export-' + new Date().toISOString().slice(0,10) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('rangeSelect').addEventListener('change', load);
+  load();
+})();
+</script>
+</body>
+</html>
